@@ -26,22 +26,22 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.amazon.com/*",
-        "https://*.amazon.ca/*",
-        "https://*.homedepot.com/*",
-        "https://*.homedepot.ca/*",
-        "https://*.lowes.com/*",
-        "https://*.bestbuy.com/*",
-        "https://*.bestbuy.ca/*",
-        "https://*.walmart.com/*",
-        "https://*.walmart.ca/*",
-        "https://*.costco.com/*",
-        "https://*.costco.ca/*",
-        "https://*.target.com/*",
-        "https://*.wayfair.com/*",
-        "https://*.wayfair.ca/*",
-        "https://*.ajmadison.com/*",
-        "https://*.abt.com/*"
+        "https://www.amazon.com/*",
+        "https://www.amazon.ca/*",
+        "https://www.homedepot.com/*",
+        "https://www.homedepot.ca/*",
+        "https://www.lowes.com/*",
+        "https://www.bestbuy.com/*",
+        "https://www.bestbuy.ca/*",
+        "https://www.walmart.com/*",
+        "https://www.walmart.ca/*",
+        "https://www.costco.com/*",
+        "https://www.costco.ca/*",
+        "https://www.target.com/*",
+        "https://www.wayfair.com/*",
+        "https://www.wayfair.ca/*",
+        "https://www.ajmadison.com/*",
+        "https://www.abt.com/*"
       ],
       "js": ["src/content/sites.js", "src/content/content.js"],
       "run_at": "document_idle"

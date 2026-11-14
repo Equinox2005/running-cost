@@ -13,7 +13,7 @@ export function periodLabel(period) {
 export function rateFor(settings, rates) {
   const source = rates.source;
   const custom = Number(settings?.customCents);
-  if (custom > 0) return { cents: custom, label: 'your rate', custom: true, source };
+  if (custom > 0) return { cents: custom, label: 'your rate', source };
   const period = periodLabel(rates.period);
   const state = settings?.state;
   if (state && rates.states[state]) return { cents: rates.states[state], label: `${STATE_NAMES[state]} average, ${period}`, source };
@@ -47,7 +47,7 @@ const NOUNS = {
   },
   freezer: { 'Upright Freezer': 'upright freezer', Compact: 'compact freezer', 'Chest Freezer': 'chest freezer', '': 'freezer' },
   dishwasher: { Compact: 'compact dishwasher', '': 'dishwasher' },
-  washer: { 'Front Load': 'front-load washer', 'Top Load': 'top-load washer', 'Washer-Dryer Combo': 'all-in-one washer-dryer', '': 'washer' },
+  washer: { 'Front Load': 'front-load washer', 'Top Load': 'top-load washer', 'Washer-Dryer Combo': 'all-in-one washer-dryer', 'Laundry Center': 'stacked washer-dryer', '': 'washer' },
   roomac: { Window: 'window air conditioner', 'Through the Wall': 'through-the-wall air conditioner', '': 'room air conditioner' },
   dehumidifier: { 'Whole-home Dehumidifier': 'whole-home dehumidifier', '': 'dehumidifier' },
   tv: { '': 'TV' },
@@ -81,9 +81,11 @@ const SIZES = {
 const sizeText = (category, value) => (value == null ? '' : (SIZES[category]?.(value) ?? String(value)));
 
 const sizeRange = (category, low, high) => {
-  if (low === high) return sizeText(category, low);
   const a = sizeText(category, low);
   const b = sizeText(category, high);
+  if (a === b) return a;
+  const label = a.match(/^\D+/)?.[0];
+  if (label && b.startsWith(label)) return `${a} to ${b.slice(label.length)}`;
   const unit = a.replace(/^[\d.,]+\s*/, '');
   return unit && b.endsWith(unit) && /^[\d.,]+/.test(a) ? `${a.replace(unit, '').trim()} to ${b}` : `${a} to ${b}`;
 };
@@ -115,6 +117,12 @@ export function peers(index, rowIndex) {
 
 export const displayModel = (model) => model.replace(/[*#?]+$/, '');
 
+const STANDING = {
+  low: 'Uses less electricity than most similar models',
+  mid: 'Typical for similar models',
+  high: 'Uses more electricity than most similar models',
+};
+
 export function modelFinding(index, match, rate) {
   const row = index.rows[match.row];
   const [category, groupIndex, brand, model, , kwh, size, pdId] = row;
@@ -138,20 +146,23 @@ export function modelFinding(index, match, rate) {
   let status = 'none';
   const similar = peers(index, match.row);
   if (similar.length) {
-    const more = similar.filter((r) => r[5] > kwh).length;
-    const share = more / similar.length;
+    const share = similar.filter((r) => r[5] > kwh).length / similar.length;
+    // ENERGY STAR's figures cluster, so many models list exactly the same kWh. A tie doesn't count against a model.
+    const tied = (similar.filter((r) => r[5] === kwh).length - 1) / similar.length;
+    status = share >= 2 / 3 ? 'low' : share + tied >= 1 / 3 ? 'mid' : 'high';
     const sizes = similar.map((r) => r[6]).filter((v) => v != null);
     const range = sizes.length ? ` of ${sizeRange(category, Math.min(...sizes), Math.max(...sizes))}` : '';
-    body.push(`Of ${similar.length} certified ${plural(kind)}${range}, ${Math.round(share * 100)}% use more electricity than this one.`);
+    const same = status === 'mid' && share < 1 / 3 ? ` and ${Math.round(tied * 100)}% use the same` : '';
+    body.push(`Of ${similar.length} certified ${plural(kind)}${range}, ${Math.round(share * 100)}% use more electricity than this one${same}.`);
     const best = similar.reduce((a, b) => (b[5] < a[5] ? b : a));
     const saving = ((kwh - best[5]) * rate.cents) / 100;
     if (saving >= 5) body.push(`The most efficient of them, the ${best[2]} ${displayModel(best[3])}, uses ${kwhText(best[5])} kWh, ${money(saving)} a year less.`);
-    status = share >= 2 / 3 ? 'low' : share >= 1 / 3 ? 'mid' : 'high';
   }
 
   const shown = match.via === 'upc' || !match.text ? displayModel(model) : match.text;
   return {
     status,
+    standing: STANDING[status],
     headline: `About ${money(yearly)} a year to run`,
     model: `${brand} ${shown}`.trim(),
     body,

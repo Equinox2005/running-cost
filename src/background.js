@@ -12,7 +12,7 @@ function data() {
 
 async function rate() {
   const { rates } = await data();
-  const settings = await chrome.storage.sync.get(['state', 'customCents']);
+  const settings = await chrome.storage.local.get(['state', 'customCents']);
   return rateFor(settings, rates);
 }
 

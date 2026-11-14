@@ -47,11 +47,11 @@ export function buildPages({ fridge, tv, dryer }) {
     'www.amazon.com/dp/B0TESTDRY1': shell(
       'Dryer',
       `<div class="photo">photo</div>
-       <div><div id="titleSection"><span id="productTitle">${dryer[2]} ${dryer[6]} cu. ft. Electric Dryer with Wrinkle Shield</span></div>
+       <div><div id="titleSection"><h1 id="title"><span id="productTitle">${dryer[2]} ${dryer[6]} cu. ft. Electric Dryer with Wrinkle Shield</span></h1></div>
          <div class="price">$849.00</div>
          <table id="productDetails_techSpec_section_1">
            <tr><th>Brand</th><td>${dryer[2]}</td></tr>
-           <tr><th>Item model number</th><td>‎${dryerModel}</td></tr>
+           <tr><th>Item model number</th><td>\u200E${dryerModel}</td></tr>
            <tr><th>Capacity</th><td>${dryer[6]} Cubic Feet</td></tr>
          </table></div>`,
     ),

@@ -8,7 +8,7 @@ function item(finding, expanded) {
   li.className = finding.status;
   const top = document.createElement('div');
   top.className = 'top';
-  top.append(Object.assign(document.createElement('span'), { className: 'dot' }), Object.assign(document.createElement('span'), { className: 'headline', textContent: finding.headline }));
+  top.append(Object.assign(document.createElement('span'), { className: 'dot', title: finding.standing ?? '' }), Object.assign(document.createElement('span'), { className: 'headline', textContent: finding.headline }));
   li.append(top, Object.assign(document.createElement('div'), { className: 'model', textContent: finding.model }));
   if (expanded) {
     const body = document.createElement('div');
@@ -32,7 +32,11 @@ async function init() {
   const key = tab ? `tab:${tab.id}` : null;
   const showPage = async () => {
     const stored = key ? (await chrome.storage.session.get(key))[key] : null;
-    show($('page'), $('page-empty'), stored && stored.url === tab.url ? stored.findings : [], false);
+    const path = stored ? await chrome.tabs.sendMessage(tab.id, { type: 'path' }).catch(() => null) : null;
+    const here = Boolean(stored) && new URL(stored.url).pathname === path;
+    $('page-none').hidden = true;
+    $('page-empty').hidden = true;
+    show($('page'), $(here ? 'page-none' : 'page-empty'), here ? stored.findings : [], false);
   };
   await showPage();
   // The page's panel is recalculated when the rate changes; follow it.
@@ -46,7 +50,7 @@ async function init() {
   for (const [code, name] of Object.entries(STATE_NAMES).sort((a, b) => a[1].localeCompare(b[1]))) {
     select.append(new Option(`${name} (${cents(about.rates.states[code])})`, code));
   }
-  const { state = null, customCents = null } = await chrome.storage.sync.get(['state', 'customCents']);
+  const { state = null, customCents = null } = await chrome.storage.local.get(['state', 'customCents']);
   select.value = state ?? '';
   $('custom').value = customCents ?? '';
 
@@ -59,7 +63,7 @@ async function init() {
   let pending;
   const lookup = async () => {
     const query = $('query').value.trim();
-    if (!query) {
+    if (query.replace(/[^a-z0-9]/gi, '').length < 4) {
       show($('results'), $('results-empty'), [], true);
       $('results-empty').hidden = true;
       return;
@@ -69,7 +73,7 @@ async function init() {
   };
 
   select.addEventListener('change', async () => {
-    await chrome.storage.sync.set({ state: select.value || null });
+    await chrome.storage.local.set({ state: select.value || null });
     await using();
     await lookup();
   });
@@ -78,7 +82,9 @@ async function init() {
     clearTimeout(typing);
     typing = setTimeout(async () => {
       const value = Number.parseFloat($('custom').value);
-      await chrome.storage.sync.set({ customCents: value > 0 && value <= 200 ? value : null });
+      // Nobody pays under 1¢ per kWh, so 0.18 is a rate in dollars.
+      const own = value > 0 && value < 1 ? Math.round(value * 10000) / 100 : value;
+      await chrome.storage.local.set({ customCents: own >= 1 && own <= 200 ? own : null });
       await using();
       await lookup();
     }, 300);

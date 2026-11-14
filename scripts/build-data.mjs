@@ -50,11 +50,11 @@ export const CATEGORIES = {
     // An all-in-one washer-dryer reports the drying part separately.
     kwh: (r) => {
       const wash = num(r.annual_energy_use_kwh_year);
-      const dry = num(r.estimated_annual_energy_use_kwh_yr_for_the_dryer_in_a_combination_all_in_one_washer_dryer);
+      const dry = /combination/i.test(r.special_type ?? '') ? num(r.estimated_annual_energy_use_kwh_yr_for_the_dryer_in_a_combination_all_in_one_washer_dryer) : null;
       return wash === null ? null : wash + (dry ?? 0);
     },
     size: (r) => num(r.volume_cubic_feet),
-    group: (r) => (/combination/i.test(r.special_type ?? '') ? 'Washer-Dryer Combo' : r.load_configuration),
+    group: (r) => (/combination/i.test(r.special_type ?? '') ? 'Washer-Dryer Combo' : /laundry center/i.test(r.special_type ?? '') ? 'Laundry Center' : r.load_configuration),
   },
   dryer: {
     dataset: 't9u7-4d2j',
@@ -99,7 +99,7 @@ export const CATEGORIES = {
     dataset: 'gaa3-swy6',
     slug: 'certified-room-air-cleaners',
     kwh: (r) => num(r.annual_energy_use_kwh_yr),
-    size: (r) => num(r.pm25_cadr),
+    size: (r) => num(r.smoke_free_clean_air_delivery),
     group: () => 'Air Cleaner',
   },
 };
@@ -116,24 +116,61 @@ const upcs = (value) =>
     .map((u) => u.replace(/\D/g, '').replace(/^0+/, ''))
     .filter((u) => u.length >= 8);
 
+// ENERGY STAR's own export has U+FFFD where a few names had an accent or a trademark sign.
+const tidy = (value) => String(value ?? '').replace('K\uFFFDhl', 'Kühl').replace(/\uFFFD/g, '').replace(/\s+/g, ' ').trim();
+
+const laundryKey = (brand, model) => `${brand}|${model.toUpperCase().replace(/[^A-Z0-9*]/g, '')}`;
+
+// A stacked laundry center (LG WashTower, GE Spacemaker) is one model number
+// in both lists: its washer in the washer list, its dryer in the dryer list.
+// It becomes one row with the two added up. An all-in-one already counts its
+// drying, so its dryer entry is only dropped. A unit whose dryer burns gas, or
+// isn't listed, is left out like gas dryers are.
+export function joinLaundry(rows, groups, gasDryers = new Set()) {
+  const key = (row) => laundryKey(row[2], row[3]);
+  const dryers = new Map();
+  for (const row of rows) if (row[0] === 'dryer') dryers.set(key(row), [...(dryers.get(key(row)) ?? []), row]);
+  const drop = new Set();
+  for (const row of rows) {
+    if (row[0] !== 'washer') continue;
+    const halves = dryers.get(key(row));
+    for (const half of halves ?? []) drop.add(half);
+    if (groups[row[1]] === 'Washer-Dryer Combo') continue;
+    if (halves) {
+      if (!groups.includes('Laundry Center')) groups.push('Laundry Center');
+      row[1] = groups.indexOf('Laundry Center');
+      row[5] = Math.round((row[5] + halves[0][5]) * 10) / 10;
+    } else if (groups[row[1]] === 'Laundry Center' || gasDryers.has(key(row))) {
+      drop.add(row);
+    }
+  }
+  return rows.filter((row) => !drop.has(row));
+}
+
 async function models() {
   const categories = {};
   const rows = [];
+  const gasDryers = new Set();
   for (const [key, cat] of Object.entries(CATEGORIES)) {
-    const records = await (await get(`https://data.energystar.gov/resource/${cat.dataset}.json?$limit=50000`)).json();
-    const groups = [];
-    let kept = 0;
+    const records = await (await get(`https://data.energystar.gov/resource/${cat.dataset}.json?$limit=50000&$order=pd_id`)).json();
+    const kept = [];
     for (const r of records) {
-      if (cat.keep && !cat.keep(r)) continue;
+      const brand = tidy(r.brand_name);
+      const model = tidy(r.model_number);
+      if (cat.keep && !cat.keep(r)) {
+        if (key === 'dryer') gasDryers.add(laundryKey(brand, model));
+        continue;
+      }
       const kwh = cat.kwh(r);
-      const model = String(r.model_number ?? '').replace(/\s+/g, ' ').trim();
       if (!kwh || kwh <= 0 || !model) continue;
-      const group = cat.group(r) || 'Other';
-      if (!groups.includes(group)) groups.push(group);
+      kept.push({ r, brand, model, kwh, group: cat.group(r) || 'Other' });
+    }
+    const groups = [...new Set(kept.map((k) => k.group))].sort();
+    for (const { r, brand, model, kwh, group } of kept) {
       rows.push([
         key,
         groups.indexOf(group),
-        String(r.brand_name ?? '').trim(),
+        brand,
         model,
         upcs(r.upc).join(' '),
         Math.round(kwh * 10) / 10,
@@ -141,12 +178,11 @@ async function models() {
         Number(r.pd_id) || 0,
         r.meets_most_efficient_criteria === 'Yes' ? 1 : 0,
       ]);
-      kept++;
     }
     categories[key] = { slug: cat.slug, dataset: cat.dataset, groups };
-    console.log(`${key}: ${kept} of ${records.length} models`);
+    console.log(`${key}: ${kept.length} of ${records.length} models`);
   }
-  return { categories, rows };
+  return { categories, rows: joinLaundry(rows, categories.washer.groups, gasDryers) };
 }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };

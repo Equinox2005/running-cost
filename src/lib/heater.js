@@ -5,7 +5,7 @@ import { cents, money, rateWhere } from './cost.js';
 // state the wattage, and a heater draws close to its rating on high.
 const HEATER = /\bheaters?\b/i;
 const NOT_ELECTRIC_SPACE_HEATER =
-  /\b(water|pool|spa|tank|engine|block|aquarium|fish|reptile|terrarium|incubator|propane|kerosene|gas|diesel|wood|pellet|oil burner|car|truck|rv)\s+heaters?\b|\bheaters?\s+(core|hose|element|parts?|motor|control board|thermostat|replacement|cover|guard|stand|mount|bracket|switch|knob|filter)\b|\b(for|compatible with|replacement for|fits)\s+(\S+\s+){0,4}heaters?\b|\bmr\.? heater\b|\bbuddy\b/i;
+  /\b(water|pool|spa|tank|engine|block|aquarium|fish|reptile|terrarium|incubator|propane|kerosene|gas|diesel|wood|pellet|oil burner|car|truck|rv)\s+heaters?\b|\bheaters?\s+(core|hose|element|parts?|motor|control board|thermostat|replacement|cover|guard|stand|mount|bracket|switch|knob|filter)\b|(?<!\bheaters?\b.*)\b(for|compatible with|replacement for|fits)\s+(\S+\s+){0,4}heaters?\b|\bmr\.? heater\b|\bbuddy\b/i;
 const PAIR = /(\d{3,4})\s*\/\s*(\d{3,4})\s*-?\s*(?:w|watts?)\b/gi;
 const SINGLE = /(\d{1,2},\d{3}|\d{3,4})\s*-?\s*(?:w|watts?)\b/gi;
 

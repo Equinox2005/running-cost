@@ -40,11 +40,17 @@ const check = (name, ok, detail) => {
 const chrome = await launchChrome({ chromePath, profileDir: join(workDir, 'profile'), width: 1100, height: 760 });
 const problems = [];
 
-async function attach(url) {
-  const { targetId } = await chrome.send('Target.createTarget', { url });
+async function attachTo(targetId) {
   const { sessionId } = await chrome.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => chrome.send(method, params, sessionId);
   const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+  return { targetId, sessionId, send, evaluate };
+}
+const findTarget = (test, label) => waitFor(async () => (await chrome.send('Target.getTargets')).targetInfos.find(test), { label });
+
+async function attach(url) {
+  const { targetId } = await chrome.send('Target.createTarget', { url });
+  const { sessionId, send, evaluate } = await attachTo(targetId);
   chrome.events.on('Runtime.exceptionThrown', (p, s) => s === sessionId && problems.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text));
   chrome.events.on('Fetch.requestPaused', async ({ requestId, request }, s) => {
     if (s !== sessionId) return;
@@ -67,7 +73,7 @@ async function attach(url) {
   const panel = (expr) => evaluate(`(() => { const root = document.getElementById('running-cost')?.shadowRoot; return root ? ${expr} : null; })()`);
   const headlines = () => panel(`[...root.querySelectorAll('.row')].map((r) => r.querySelector('.headline').textContent + ' | ' + r.querySelector('.model').textContent)`);
   const waitForPanel = (label, test = (h) => h?.length) => waitFor(async () => test(await headlines()), { label: `panel on ${label}`, timeout: 8000 }).catch(() => null);
-  return { send, evaluate, open, panel, headlines, waitForPanel };
+  return { targetId, send, evaluate, open, panel, headlines, waitForPanel };
 }
 
 try {
@@ -120,6 +126,7 @@ try {
   await waitForPanel('Amazon');
   const dryerLine = `${yearly(dryer[5], rates.states.PA)} | ${dryer[2]} ${storeModel(dryer[3])}`;
   check('Amazon dryer: model number from the details table', (await headlines())?.[0] === dryerLine, `${JSON.stringify(await headlines())} vs ${dryerLine}`);
+  check('Amazon: the panel goes after the heading, not inside it', await panel(`document.getElementById('running-cost').parentElement.id === 'titleSection'`));
 
   // Lowe's: not certified, but the spec table has the yearly kWh.
   await open('https://www.lowes.com/pd/fridge/5013456789');
@@ -146,9 +153,19 @@ try {
   if (screenshotDir) {
     await popup.evaluate(`document.body.style.margin = '0'`);
     const clip = await popup.evaluate(`(() => { const r = document.body.getBoundingClientRect(); return { x: 0, y: 0, width: r.width, height: r.height, scale: 1 }; })()`);
-    const { data } = await popup.send('Page.captureScreenshot', { format: 'png', clip });
+    const { data } = await popup.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
     writeFileSync(join(root, screenshotDir, 'popup.png'), Buffer.from(data, 'base64'));
   }
+
+  // The toolbar popup, opened the way a click opens it, shows the listing in its tab.
+  await open('https://www.homedepot.com/p/fridge/320014533');
+  await waitForPanel('Home Depot again');
+  await chrome.send('Target.activateTarget', { targetId: page.targetId });
+  const worker = await attachTo((await findTarget((t) => t.type === 'service_worker' && t.url.includes(extensionId), 'service worker')).targetId);
+  await worker.evaluate('chrome.action.openPopup()');
+  const toolbar = await attachTo((await findTarget((t) => t.url.endsWith('/popup.html') && t.targetId !== popup.targetId, 'toolbar popup')).targetId);
+  const thisPage = await waitFor(() => toolbar.evaluate(`document.querySelector('#page .headline')?.textContent`), { label: 'this page' }).catch(() => null);
+  check('toolbar popup shows the listing it was opened on', thisPage === yearly(fridge[5], rates.states.PA), thisPage);
 
   check('no page errors', problems.length === 0, problems.join('\n     '));
 } catch (error) {

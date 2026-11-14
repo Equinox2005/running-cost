@@ -28,10 +28,14 @@ export function compilePattern(model) {
 // "RS2484W*E* Ice & Water", "FR17-Vintage Blue". The part before the first
 // ordinary word is the model number itself.
 export function modelVariants(model) {
-  const variants = [model];
-  const words = clean(model).split(/[\s-]+/);
-  const cut = words.findIndex((word) => /^[A-Z]?[a-z]{2,}$/.test(word) || word === '&');
-  if (cut > 0) variants.push(words.slice(0, cut).join(' '));
+  const variants = [];
+  // A few entries list several models in one field: "SHX78CC5UC, SHE78D7***".
+  for (const part of model.split(/[;,](?![^(]*\))/)) {
+    variants.push(part);
+    const words = clean(part).split(/[\s-]+/);
+    const cut = words.findIndex((word) => /^[A-Z]?[a-z]{2,}$/.test(word) || word === '&');
+    if (cut > 0) variants.push(words.slice(0, cut).join(' '));
+  }
   return variants;
 }
 
@@ -114,6 +118,22 @@ export function titleModels(title) {
     .filter(looksLikeModel);
 }
 
+// "Water Filter for Refrigerator LG LRMVS3006S" names the appliance a part
+// fits. A model number counts as that when it follows the last "for", "fits"
+// or "compatible with" and the words in between are empty or include the
+// brand. Once the phrase has a word in it, a comma, semicolon, colon, bar,
+// spaced dash or bracket ends it, and a brand after that no longer counts:
+// "Refrigerator for Kitchen, LG LRMVS3006S" is the appliance itself.
+const FITS = /\b(?:for|fits|compatible with)\s/gi;
+const PHRASE_END = /[,;:|()[\]{}]|\s-|-\s/;
+const namedAsFit = (title, model, brand) => {
+  const before = clean(title).split(model)[0];
+  const last = [...before.matchAll(FITS)].pop();
+  if (!last || last.index === 0) return false;
+  const between = before.slice(last.index + last[0].length).replace(/^[\s,;:|()[\]{}-]+/, '');
+  return !between || mentionsBrand(between.split(PHRASE_END)[0], brand);
+};
+
 const str = (value) => (typeof value === 'string' || typeof value === 'number' ? clean(String(value)) : '');
 const digits = (value) => str(value).replace(/\D/g, '').replace(/^0+/, '');
 
@@ -163,6 +183,7 @@ export function matchListing(index, listing) {
         const agree = brand ? brandsAgree(brand, esBrand) : null;
         const named = mentionsBrand(title, esBrand);
         if ((candidate.from === 'title' || hit.digitsOnly) && !named && agree !== true) continue;
+        if (candidate.from === 'title' && namedAsFit(title, candidate.text, esBrand)) continue;
         if (agree === false && !named && hit.literal < 7) continue;
         const score =
           (candidate.from === 'title' ? 0 : 100) - order * 4 + hit.literal * 2 + (hit.literal === key.length ? 10 : 0) + (agree || named ? 20 : 0);

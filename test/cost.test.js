@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchListing } from '../src/lib/match.js';
+import { buildIndex, matchListing } from '../src/lib/match.js';
 import { modelFinding, money, noun, periodLabel, rateFor, specFinding, specKwh } from '../src/lib/cost.js';
 import { heaterFinding, wattages } from '../src/lib/heater.js';
 import { index, RATES } from './helpers.js';
@@ -66,6 +66,19 @@ test('an unset rate tells you where to set it', () => {
   assert.match(finding.body[1], /US average, Jan–Aug 2026; pick your state in the extension's menu/);
 });
 
+test('peers that list the same kWh do not count against a model', () => {
+  const dryers = buildIndex({
+    categories: { dryer: { slug: 'certified-clothes-dryers', groups: ['Electric Standard Vented'] } },
+    rows: [608, 608, 608, 608, 608, 608, 608, 608, 608, 607, 607, 607].map((kwh, i) => ['dryer', 0, 'Acme', `AD74E${String(i).padStart(2, '0')}`, '', kwh, 7.4, 5000000 + i, 0]),
+  });
+  const tied = modelFinding(dryers, { row: 0, text: null, via: 'lookup' }, PA);
+  assert.equal(tied.status, 'mid');
+  assert.equal(tied.body[2], 'Of 12 certified electric dryers of 7.4 cu ft, 0% use more electricity than this one and 67% use the same.');
+  const lowest = modelFinding(dryers, { row: 9, text: null, via: 'lookup' }, PA);
+  assert.equal(lowest.status, 'low');
+  assert.equal(lowest.body[2], 'Of 12 certified electric dryers of 7.4 cu ft, 75% use more electricity than this one.');
+});
+
 test('yearly kWh from a spec table', () => {
   assert.equal(specKwh(['Annual Energy Consumption (kWh/year) 650']), 650);
   assert.equal(specKwh(['Annual Energy Consumption 1,220 Kilowatt Hours Per Year']), 1220);
@@ -90,4 +103,9 @@ test('water heaters, propane heaters and heater parts are not space heaters', ()
   assert.equal(heaterFinding({ title: 'Rheem 50 Gal. 4500-Watt Electric Water Heater' }, PA), null);
   assert.equal(heaterFinding({ title: 'Mr. Heater Big Buddy Propane Heater 18,000 BTU' }, PA), null);
   assert.equal(heaterFinding({ title: 'Replacement 1500W heating element for space heater' }, PA), null);
+});
+
+test('a title that says "heater" again after "for" is still a space heater', () => {
+  assert.equal(heaterFinding({ title: 'Space Heater for Bedroom, 1500W Electric Heater with Remote' }, PA)?.headline, 'About 32¢ an hour on high');
+  assert.equal(heaterFinding({ title: 'Remote Control for Lasko Tower Heater 1500W' }, PA), null);
 });

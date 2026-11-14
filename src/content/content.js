@@ -8,6 +8,7 @@
 
   const HOST_ID = 'running-cost';
   let lastKey = '';
+  let lastEmpty = false;
 
   const text = (el) => (el?.innerText ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const str = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, 80) : '');
@@ -115,7 +116,7 @@
       button.setAttribute('aria-expanded', 'false');
       const more = Object.assign(document.createElement('span'), { className: 'more', textContent: 'Details' });
       button.append(
-        Object.assign(document.createElement('span'), { className: 'dot' }),
+        Object.assign(document.createElement('span'), { className: 'dot', title: finding.standing ?? '' }),
         Object.assign(document.createElement('span'), { className: 'headline', textContent: finding.headline }),
         Object.assign(document.createElement('span'), { className: 'model', textContent: finding.model, title: finding.model }),
         more,
@@ -136,12 +137,15 @@
       panel.append(row);
     }
     root.append(style, panel);
-    anchor.insertAdjacentElement('afterend', host);
+    // Amazon's title is a span inside the h1; the panel goes after the heading.
+    (anchor.closest('h1') ?? anchor).insertAdjacentElement('afterend', host);
   }
 
   async function scan(force = false) {
     if (!site.page.test(location.pathname)) {
       document.getElementById(HOST_ID)?.remove();
+      // An empty listing makes the worker clear the badge and the stored result.
+      if (lastKey) chrome.runtime.sendMessage({ type: 'check', title: '', ld: [], snippets: [] }).catch(() => {});
       lastKey = '';
       return;
     }
@@ -149,10 +153,12 @@
     if (!titleEl) return;
     const listing = { title: text(titleEl), ld: products(), snippets: labelled() };
     const key = JSON.stringify([location.pathname, listing]);
-    if (!force && key === lastKey && document.getElementById(HOST_ID)) return;
+    if (!force && key === lastKey && (lastEmpty || document.getElementById(HOST_ID))) return;
     lastKey = key;
+    lastEmpty = false;
     try {
       const { findings = [] } = await chrome.runtime.sendMessage({ type: 'check', ...listing });
+      lastEmpty = !findings.length;
       render(titleEl, findings);
     } catch {
       // The extension was reloaded or updated; this page's copy of the script is orphaned.
@@ -170,7 +176,13 @@
   }).observe(document.documentElement, { childList: true, subtree: true });
   // A new rate in the popup changes every figure on the panel.
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'sync' && ('state' in changes || 'customCents' in changes)) scan(true);
+    if (area === 'local' && ('state' in changes || 'customCents' in changes)) scan(true);
   });
+  // The popup can't see a tab's address without the "tabs" permission, so it asks the page.
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message.type === 'path') reply(site.page.test(location.pathname) ? location.pathname : null);
+  });
+  // A page restored by Back keeps its panel but has lost its badge.
+  addEventListener('pageshow', (event) => event.persisted && scan(true));
   scan();
 })();

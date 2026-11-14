@@ -14,7 +14,9 @@ On a product page it finds the model number, looks it up in ENERGY STAR's list o
 - how far off the yellow label's figure is at your rate
 - how the model compares with certified models of the same kind and a similar size, and what the most efficient one would save
 
-It covers refrigerators, freezers, dishwashers, washers and all-in-one washer-dryers, electric dryers, window and wall air conditioners, dehumidifiers, TVs, heat pump water heaters and air purifiers (about 9,600 models).
+The dot next to the cost is green when at least two thirds of those models use more electricity, and orange when about two thirds or more use less.
+
+It covers refrigerators, freezers, dishwashers, washers, stacked and all-in-one washer-dryers, electric dryers, window and wall air conditioners, dehumidifiers, TVs, heat pump water heaters and air purifiers (about 9,600 models).
 
 Two fallbacks cover listings that aren't on ENERGY STAR's list:
 
@@ -31,9 +33,9 @@ Everything runs locally. The data ships with the extension, there's no server, a
 
 ## How matching works
 
-- **Where the model number comes from.** In order: a UPC or GTIN in the page's product data, the model or MPN in that data, text labelled "Model #", "Item model number", "Part number" and so on, then model-like words in the title. A model number from the title only counts if the brand is in the title too.
-- **ENERGY STAR's wildcards.** ENERGY STAR lists model families, like `WRS325SDH*` for the colour variants of one refrigerator, `GDE21DMK****`, or `MFI2568AE(W/S/B)`. Each wildcard matches one character or none, and a trailing one also allows a short revision suffix. Spaces, dashes and region codes (`DV45K7100GW/A2`) are ignored.
-- **Comparisons** use certified models of the same type (bottom-freezer refrigerators, front-load washers, window air conditioners) within 12% of the size, or 25% when that finds fewer than eight.
+- The model number comes from, in order: a UPC or GTIN in the page's product data, the model or MPN in that data, text labelled "Model #", "Item model number", "Part number" and so on, then model-like words in the title. A model number from the title only counts if the brand is in the title too.
+- ENERGY STAR lists model families, like `LRMVS3006*` for the colour variants of one refrigerator, `GDE21DMK****`, or `RS36(X)`. Each wildcard matches one character or none, and a trailing one also allows a short revision suffix. Spaces, dashes and region codes (`DV45K7100GW/A2`) are ignored.
+- Comparisons use certified models of the same type (bottom-freezer refrigerators, front-load washers, window air conditioners) within 12% of the size, or 25% when that finds fewer than eight.
 
 ## Install
 
@@ -41,12 +43,12 @@ Not on the Chrome Web Store yet. To load it:
 
 1. Clone this repo.
 2. Open `chrome://extensions` and turn on Developer mode.
-3. Click **Load unpacked** and pick the repo folder.
+3. Click **Load unpacked** and pick the repo folder. Reload any store tabs that were already open.
 
 ## Development
 
 ```bash
-npm test              # unit tests (Node 20+, no dependencies)
+npm test              # unit tests (Node 22+, no dependencies)
 npm run e2e           # loads the extension into headless Chrome against stand-in store pages
 npm run data          # re-downloads the ENERGY STAR lists and EIA prices into data/
 ```
